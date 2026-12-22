@@ -1,0 +1,453 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="theme-color" content="#1e1d1b" />
+  <title>Chess Analyser</title>
+  <style>
+    :root {
+      --bg: #1e1d1b;
+      --panel: #2b2926;
+      --panel-2: #35322e;
+      --text: #f3f1ed;
+      --muted: #b6b1a9;
+      --accent: #81b64c;
+      --light: #ebecd0;
+      --dark: #779556;
+      --brilliant: #1baca6;
+      --best: #96bc4b;
+      --mistake: #e6912c;
+      --blunder: #ca3431;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100dvh;
+    }
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 12px 16px;
+      background: var(--panel);
+      border-bottom: 1px solid #3c3934;
+      position: sticky;
+      top: 0;
+      z-index: 20;
+    }
+    header h1 { margin: 0; font-size: 1rem; font-weight: 700; }
+    button {
+      background: var(--panel-2);
+      color: var(--text);
+      border: 1px solid #4a4640;
+      border-radius: 8px;
+      padding: 8px 12px;
+      font-size: 0.9rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button.primary { background: var(--accent); color: #14170e; border-color: var(--accent); }
+    main {
+      max-width: 1040px;
+      margin: 0 auto;
+      padding: 16px;
+      display: grid;
+      grid-template-columns: 1fr 340px;
+      gap: 16px;
+      align-items: start;
+    }
+    @media (max-width: 820px) {
+      main { grid-template-columns: 1fr; }
+    }
+    .board-wrap {
+      display: flex;
+      gap: 10px;
+      align-items: stretch;
+    }
+    .eval-bar {
+      width: 22px;
+      border-radius: 6px;
+      overflow: hidden;
+      background: #222;
+      border: 1px solid #444;
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-end;
+    }
+    .eval-white {
+      background: #f5f5f2;
+      width: 100%;
+      height: 50%;
+      transition: height 0.25s ease;
+    }
+    .board {
+      flex: 1;
+      aspect-ratio: 1 / 1;
+      display: grid;
+      grid-template-columns: repeat(8, 1fr);
+      grid-template-rows: repeat(8, 1fr);
+      border-radius: 8px;
+      overflow: hidden;
+      border: 2px solid #3c3934;
+    }
+    .sq {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+      user-select: none;
+    }
+    .sq.light { background: var(--light); }
+    .sq.dark { background: var(--dark); }
+    .sq.last { box-shadow: inset 0 0 0 3px rgba(246, 246, 105, 0.75); }
+    .piece { width: 88%; height: 88%; }
+    .controls {
+      display: flex;
+      gap: 8px;
+      margin-top: 10px;
+      flex-wrap: wrap;
+    }
+    .panel {
+      background: var(--panel);
+      border: 1px solid #3c3934;
+      border-radius: 10px;
+      padding: 12px;
+    }
+    .badge {
+      display: inline-block;
+      padding: 2px 7px;
+      border-radius: 6px;
+      font-size: 0.78rem;
+      font-weight: 700;
+      margin-right: 6px;
+      color: #fff;
+    }
+    .moves {
+      max-height: 260px;
+      overflow-y: auto;
+      display: grid;
+      grid-template-columns: auto 1fr 1fr;
+      gap: 4px 8px;
+      font-size: 0.9rem;
+      margin-top: 10px;
+    }
+    .move-btn {
+      text-align: left;
+      padding: 4px 6px;
+      border-radius: 6px;
+      background: transparent;
+      border: none;
+      font-weight: 500;
+    }
+    .move-btn.active { background: var(--accent); color: #14170e; font-weight: 700; }
+    dialog {
+      background: var(--panel);
+      color: var(--text);
+      border: 1px solid #4a4640;
+      border-radius: 12px;
+      width: min(560px, 92vw);
+      padding: 16px;
+    }
+    textarea {
+      width: 100%;
+      height: 180px;
+      background: var(--bg);
+      color: var(--text);
+      border: 1px solid #4a4640;
+      border-radius: 8px;
+      padding: 10px;
+      font-family: ui-monospace, monospace;
+      font-size: 0.85rem;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Chess Analyser</h1>
+    <div style="display:flex;gap:8px;">
+      <button id="flipBtn">Retourner</button>
+      <button class="primary" id="importBtn">Importer PGN</button>
+    </div>
+  </header>
+
+  <main>
+    <div>
+      <div class="board-wrap">
+        <div class="eval-bar" title="Évaluation approximative">
+          <div class="eval-white" id="evalWhite"></div>
+        </div>
+        <div class="board" id="board"></div>
+      </div>
+      <div class="controls">
+        <button id="firstBtn">|&lt;</button>
+        <button id="prevBtn">&lt;</button>
+        <button id="playBtn">Lecture</button>
+        <button id="nextBtn">&gt;</button>
+        <button id="lastBtn">&gt;|</button>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div id="meta" style="font-size:0.85rem;color:var(--muted);margin-bottom:8px;"></div>
+      <div id="commentBox" style="min-height:64px;line-height:1.4;"></div>
+      <div class="moves" id="movesList"></div>
+    </div>
+  </main>
+
+  <dialog id="pgnDialog">
+    <h3 style="margin-top:0;">Coller un PGN</h3>
+    <textarea id="pgnInput"></textarea>
+    <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px;">
+      <button id="closeDialog">Annuler</button>
+      <button class="primary" id="applyPgn">Analyser</button>
+    </div>
+  </dialog>
+
+  <script>
+    const DEFAULT_PGN = `[White "Sho661"]
+[Black "Le Fantôme des Parties passées"]
+[Result "1-0"]
+[WhiteElo "226"]
+[BlackElo "775"]
+
+1. e4 c6 2. d4 d5 3. Nc3 dxe4 4. Nxe4 Nf6 5. Ng5 h6 6. Nxf7 Kxf7 7. Nf3 Qd5 8. Bc4 Qxc4 9. Ne5+ Ke8 10. Nxc4 Bg4 11. f3 a5 12. fxg4 Ra6 13. Bf4 Ra7 14. Bxb8 Ra8 15. Be5 Rd8 16. c3 Rd5 17. Bxf6 gxf6 18. O-O b5 19. Nb6 Rd6 20. Re1 e6 21. Rc1 f5 22. Rc2 Ke7 23. gxf5 Rd8 24. fxe6 Kd6 25. Nc4+ bxc4 26. Rce2 Ke7 27. Rf1 Bg7 28. Ref2 Kd6 29. Rf5 c5 30. Rxc5 Ke7 31. Rf7+ Kd6 32. Qf3 Kxe6 33. Qe4+ Kxf7 34. Qf5+ Kg8 35. Rc7 Ra8 36. Qc5 Rh7 37. Rc8+ Rxc8 38. Qxc8+ Bf8 39. Qxc4+ Rf7 40. d5 a4 41. b3 axb3 42. axb3 Kh7 43. d6 Bxd6 44. Qxf7+ Kh8 45. b4 Be5 46. c4 Bd4+ 47. Kf1 Be5 48. Qe8+ Kh7 49. Qxe5 Kg6 50. c5 Kf7 51. c6 h5 52. c7 h4 53. c8=Q Kg6 54. Qce6+ Kh7 55. Q5f6 h3 56. Qef7# 1-0`;
+
+    const NOTES = {
+      6: { tag: "GAFFE ??", color: "#ca3431", text: "Sacrifice risqué sur f7 : si la dame adverse n'était pas mal placée, tu perdrais du matériel." },
+      8: { tag: "BRILLANT !!", color: "#1baca6", text: "Piège tactique : si les Noirs prennent en c4, 9. Ne5+ fait fourchette roi + dame." },
+      9: { tag: "MEILLEUR ★", color: "#96bc4b", text: "Fourchette royale qui récupère la dame au coup suivant." },
+      25: { tag: "GAFFE ??", color: "#ca3431", text: "Cavalier donné en c4 alors que l'avantage était déjà net." },
+      33: { tag: "ERREUR ?", color: "#e6912c", text: "La tour en f7 tombe, mais l'attaque reste forte." },
+      48: { tag: "BRILLANT !!", color: "#1baca6", text: "Échec et attaque sur le fou en e5." },
+      56: { tag: "MAT #", color: "#96bc4b", text: "Mat propre avec les deux dames." }
+    };
+
+    const PIECE_PATHS = {
+      P: '<circle cx="22.5" cy="13.5" r="5.5"/><path d="M13 36c2-7 5-11 9.5-11S30 29 32 36H13z"/><rect x="10" y="36" width="25" height="4" rx="2"/>',
+      R: '<path d="M12 14h21v6l-3 3v13H15V23l-3-3v-6z"/><rect x="10" y="36" width="25" height="4" rx="2"/>',
+      N: '<path d="M14 36c1-9 5-16 12-22l6 4-3 6 5 3-3 5-5-1-2 9H14z"/><rect x="10" y="36" width="25" height="4" rx="2"/>',
+      B: '<path d="M22.5 8l5 7c3 4 3 10-1 15l3 6H16l3-6c-4-5-4-11-1-15l4.5-7z"/><rect x="10" y="36" width="25" height="4" rx="2"/>',
+      Q: '<path d="M11 16l6 9 5.5-13L28 25l6-9-3 20H14L11 16z"/><rect x="10" y="36" width="25" height="4" rx="2"/>',
+      K: '<path d="M22.5 8v8M18.5 12h8M14 36l2-12c-3-3-3-8 2-10h9c5 2 5 7 2 10l2 12H14z"/><rect x="10" y="36" width="25" height="4" rx="2"/>'
+    };
+
+    function svgPiece(p) {
+      const isWhite = p === p.toUpperCase();
+      const fill = isWhite ? "#ffffff" : "#222222";
+      const stroke = isWhite ? "#1c1c1c" : "#f2f2f2";
+      return `<svg class="piece" viewBox="0 0 45 45"><g fill="${fill}" stroke="${stroke}" stroke-width="2" stroke-linejoin="round">${PIECE_PATHS[p.toUpperCase()]}</g></svg>`;
+    }
+
+    function initialBoard() {
+      const rows = ["rnbqkbnr","pppppppp","........","........","........","........","PPPPPPPP","RNBQKBNR"];
+      return rows.map(r => r.split(""));
+    }
+
+    function parsePgn(pgn) {
+      const headers = {};
+      pgn.replace(/\[(\w+)\s+"([^"]*)"\]/g, (_, k, v) => { headers[k] = v; return ""; });
+      const body = pgn.replace(/\[[^\]]*\]/g, " ").replace(/1-0|0-1|1\/2-1\/2|\*/g, " ").replace(/\d+\.(\.\.)?/g, " ");
+      const tokens = body.trim().split(/\s+/).filter(Boolean);
+      return { headers, tokens };
+    }
+
+    const files = "abcdefgh";
+    function sqToCoord(s) { return [8 - parseInt(s[1], 10), files.indexOf(s[0])]; }
+
+    function applySan(board, san, turn) {
+      const next = board.map(r => r.slice());
+      const clean = san.replace(/[+#!?]/g, "");
+      const isWhite = turn === "w";
+      const pawn = isWhite ? "P" : "p";
+      const rook = isWhite ? "R" : "r";
+      const king = isWhite ? "K" : "k";
+      const rowHome = isWhite ? 7 : 0;
+      let last = null;
+
+      if (clean === "O-O") {
+        next[rowHome][4] = "."; next[rowHome][7] = ".";
+        next[rowHome][6] = king; next[rowHome][5] = rook;
+        return { next, last: [rowHome, 6] };
+      }
+      if (clean === "O-O-O") {
+        next[rowHome][4] = "."; next[rowHome][0] = ".";
+        next[rowHome][2] = king; next[rowHome][3] = rook;
+        return { next, last: [rowHome, 2] };
+      }
+
+      const promoMatch = clean.match(/=([QRBN])/);
+      const promo = promoMatch ? (isWhite ? promoMatch[1] : promoMatch[1].toLowerCase()) : null;
+      const noPromo = clean.replace(/=[QRBN]/, "");
+      const targetMatch = noPromo.match(/([a-h][1-8])$/);
+      if (!targetMatch) return { next, last };
+      const [tr, tc] = sqToCoord(targetMatch[1]);
+
+      const pieceChar = /^[KQRBN]/.test(noPromo) ? (isWhite ? noPromo[0] : noPromo[0].toLowerCase()) : pawn;
+      const hint = noPromo.slice(pieceChar === pawn ? 0 : 1, -2).replace("x", "");
+      const hintFile = hint.match(/[a-h]/) ? files.indexOf(hint.match(/[a-h]/)[0]) : -1;
+      const hintRank = hint.match(/[1-8]/) ? 8 - parseInt(hint.match(/[1-8]/)[0], 10) : -1;
+
+      let best = null;
+      for (let r = 0; r < 8; r++) {
+        for (let c = 0; c < 8; c++) {
+          if (next[r][c] !== pieceChar) continue;
+          if (hintFile !== -1 && c !== hintFile) continue;
+          if (hintRank !== -1 && r !== hintRank) continue;
+          const dr = Math.abs(r - tr), dc = Math.abs(c - tc);
+          let ok = false;
+          if (pieceChar.toLowerCase() === "p") {
+            const dir = isWhite ? -1 : 1;
+            const start = isWhite ? 6 : 1;
+            if (c === tc && (r + dir === tr || (r === start && r + 2 * dir === tr && next[r + dir][c] === ".")) && next[tr][tc] === ".") ok = true;
+            if (Math.abs(c - tc) === 1 && r + dir === tr && (next[tr][tc] !== "." || clean.includes("x"))) ok = true;
+          } else if (pieceChar.toLowerCase() === "n") ok = (dr === 2 && dc === 1) || (dr === 1 && dc === 2);
+          else if (pieceChar.toLowerCase() === "k") ok = dr <= 1 && dc <= 1;
+          else if (pieceChar.toLowerCase() === "b") ok = dr === dc && dr > 0;
+          else if (pieceChar.toLowerCase() === "r") ok = (r === tr || c === tc) && (dr + dc > 0);
+          else if (pieceChar.toLowerCase() === "q") ok = (dr === dc || r === tr || c === tc) && (dr + dc > 0);
+          if (ok) { best = [r, c]; break; }
+        }
+        if (best) break;
+      }
+
+      if (best) {
+        const [sr, sc] = best;
+        if (pieceChar.toLowerCase() === "p" && sc !== tc && next[tr][tc] === ".") {
+          next[sr][tc] = ".";
+        }
+        next[sr][sc] = ".";
+        next[tr][tc] = promo || pieceChar;
+        last = [tr, tc];
+      }
+      return { next, last };
+    }
+
+    let states = [];
+    let moves = [];
+    let headers = {};
+    let idx = 0;
+    let flipped = false;
+    let timer = null;
+
+    function loadPgn(pgn) {
+      const parsed = parsePgn(pgn);
+      headers = parsed.headers;
+      moves = parsed.tokens;
+      states = [{ board: initialBoard(), last: null, moveNum: 0, san: "Départ" }];
+      let board = initialBoard();
+      let turn = "w";
+      moves.forEach((san, i) => {
+        const { next, last } = applySan(board, san, turn);
+        board = next;
+        states.push({ board, last, moveNum: Math.floor(i / 2) + 1, san, isWhite: turn === "w" });
+        turn = turn === "w" ? "b" : "w";
+      });
+      idx = 0;
+      renderMeta();
+      renderMoves();
+      render();
+    }
+
+    function renderMeta() {
+      const w = headers.White || "Blancs", b = headers.Black || "Noirs";
+      const we = headers.WhiteElo ? ` (${headers.WhiteElo})` : "";
+      const be = headers.BlackElo ? ` (${headers.BlackElo})` : "";
+      document.getElementById("meta").textContent = `${w}${we} vs ${b}${be} • ${headers.Result || ""}`;
+    }
+
+    function renderMoves() {
+      const list = document.getElementById("movesList");
+      list.innerHTML = "";
+      for (let i = 0; i < moves.length; i += 2) {
+        const num = document.createElement("div");
+        num.textContent = `${i / 2 + 1}.`;
+        num.style.color = "var(--muted)";
+        list.appendChild(num);
+
+        [i, i + 1].forEach(mIdx => {
+          if (mIdx >= moves.length) { list.appendChild(document.createElement("div")); return; }
+          const btn = document.createElement("button");
+          btn.className = "move-btn";
+          btn.dataset.idx = mIdx + 1;
+          btn.textContent = moves[mIdx];
+          btn.onclick = () => { idx = mIdx + 1; render(); };
+          list.appendChild(btn);
+        });
+      }
+    }
+
+    function render() {
+      const st = states[idx];
+      const boardEl = document.getElementById("board");
+      boardEl.innerHTML = "";
+      for (let vr = 0; vr < 8; vr++) {
+        for (let vc = 0; vc < 8; vc++) {
+          const r = flipped ? 7 - vr : vr;
+          const c = flipped ? 7 - vc : vc;
+          const sq = document.createElement("div");
+          sq.className = `sq ${(r + c) % 2 === 0 ? "light" : "dark"}`;
+          if (st.last && st.last[0] === r && st.last[1] === c) sq.classList.add("last");
+          const p = st.board[r][c];
+          if (p !== ".") sq.innerHTML = svgPiece(p);
+          boardEl.appendChild(sq);
+        }
+      }
+
+      const pct = Math.max(10, Math.min(90, 50 + idx * 0.45));
+      document.getElementById("evalWhite").style.height = `${pct}%`;
+
+      const note = NOTES[st.moveNum];
+      const box = document.getElementById("commentBox");
+      if (note && st.isWhite) {
+        box.innerHTML = `<span class="badge" style="background:${note.color}">${note.tag}</span>${note.text}`;
+      } else {
+        box.textContent = idx === 0 ? "Position initiale." : `Coup ${st.moveNum} : ${st.san}`;
+      }
+
+      document.querySelectorAll(".move-btn").forEach(b => {
+        const active = parseInt(b.dataset.idx, 10) === idx;
+        b.classList.toggle("active", active);
+        if (active) listScroll(b);
+      });
+    }
+
+    function listScroll(el) {
+      const container = document.getElementById("movesList");
+      container.scrollTop = el.offsetTop - container.offsetTop - container.clientHeight / 2 + el.clientHeight / 2;
+    }
+
+    document.getElementById("firstBtn").onclick = () => { idx = 0; render(); };
+    document.getElementById("prevBtn").onclick = () => { idx = Math.max(0, idx - 1); render(); };
+    document.getElementById("nextBtn").onclick = () => { idx = Math.min(states.length - 1, idx + 1); render(); };
+    document.getElementById("lastBtn").onclick = () => { idx = states.length - 1; render(); };
+    document.getElementById("flipBtn").onclick = () => { flipped = !flipped; render(); };
+    document.getElementById("playBtn").onclick = (e) => {
+      if (timer) { clearInterval(timer); timer = null; e.target.textContent = "Lecture"; return; }
+      e.target.textContent = "Pause";
+      timer = setInterval(() => {
+        if (idx >= states.length - 1) { clearInterval(timer); timer = null; e.target.textContent = "Lecture"; return; }
+        idx++; render();
+      }, 650);
+    };
+
+    const dlg = document.getElementById("pgnDialog");
+    document.getElementById("importBtn").onclick = () => { document.getElementById("pgnInput").value = DEFAULT_PGN; dlg.showModal(); };
+    document.getElementById("closeDialog").onclick = () => dlg.close();
+    document.getElementById("applyPgn").onclick = () => { loadPgn(document.getElementById("pgnInput").value); dlg.close(); };
+
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "ArrowLeft") { e.preventDefault(); idx = Math.max(0, idx - 1); render(); }
+      if (e.key === "ArrowRight") { e.preventDefault(); idx = Math.min(states.length - 1, idx + 1); render(); }
+    });
+
+    loadPgn(DEFAULT_PGN);
+  </script>
+</body>
+</html>
